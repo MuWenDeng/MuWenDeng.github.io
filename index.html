@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="把 Sheet1 中的学校工作计划按日期整理，并下载新的 Excel 文件。">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>周计划整理</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./zip.js"></script>
+  <script defer src="./workbook.js"></script>
+  <script defer src="./schedule.js"></script>
+  <script defer src="./app.js"></script>
+</head>
+<body>
+  <div class="site-bar">
+    <div class="frame site-bar-inner">
+      <span class="site-name"><span class="sheet-mark" aria-hidden="true"></span>校务工具</span>
+      <span class="local-note">Excel 文件在本机处理</span>
+    </div>
+  </div>
+  <main class="frame">
+    <header class="intro">
+      <h1>周计划整理</h1>
+      <p>导入学校周计划，按日期整理事项，核对后下载 Excel。</p>
+    </header>
+    <div class="import-layout">
+      <section class="import-panel" aria-labelledby="import-title">
+        <div class="panel-heading"><h2 id="import-title">导入工作计划</h2><span class="format">.xlsx</span></div>
+        <div class="drop-zone" id="drop-zone">
+          <div class="paper-icon" aria-hidden="true"><i></i><i></i><i></i></div>
+          <p>拖入工作计划 Excel，或从电脑选择</p>
+          <input type="file" id="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+          <button class="primary" type="button" id="choose">选择 Excel 文件</button>
+          <span class="hint">读取名为 Sheet1 的工作表</span>
+        </div>
+        <p id="file-status" class="file-status" role="status" hidden></p>
+      </section>
+      <aside class="rule-panel" aria-labelledby="rule-title">
+        <h2 id="rule-title">整理规则</h2>
+        <dl>
+          <div><dt>按日期归组</dt><dd>日期和星期都能识别，多日期事项按首个日期建议分组。</dd></div>
+          <div><dt>单列全周和会议</dt><dd>预览中可以调整分组、顺序和事项内容。</dd></div>
+          <div><dt>补录学期重点</dt><dd>可以新增事项，也可以把已有事项复制到学期重点。</dd></div>
+        </dl>
+      </aside>
+    </div>
+    <section id="review" class="review" aria-labelledby="review-title" hidden>
+      <div class="review-heading">
+        <div><h2 id="review-title" tabindex="-1">整理预览</h2><p id="summary" class="hint" aria-live="polite"></p></div>
+        <div class="toolbar">
+          <button id="add" type="button" class="secondary">新增事项</button>
+          <button id="download" class="primary" type="button">下载整理版 Excel</button>
+        </div>
+      </div>
+      <div class="week-settings">
+        <label for="week-date">本周起始日期</label>
+        <input id="week-date" type="date" required aria-describedby="week-range">
+        <span id="week-range" class="hint"></span>
+      </div>
+      <p id="review-note" class="review-note" role="status" hidden></p>
+      <ul id="import-warnings" class="import-warnings" hidden></ul>
+      <div id="group-list"></div>
+    </section>
+  </main>
+  <dialog id="editor" aria-labelledby="editor-title">
+    <form id="edit-form">
+      <header class="dialog-head"><h2 id="editor-title">编辑事项</h2><button id="close-editor" type="button" class="icon-button" aria-label="关闭">×</button></header>
+      <p id="edit-note" class="hint" hidden></p>
+      <div class="form-grid">
+        <label>分组<select name="group" required></select></label>
+        <label>版块<input name="category" maxlength="100"></label>
+        <label class="wide">事项<textarea name="task" required rows="2" maxlength="1000"></textarea></label>
+        <label>负责人<input name="owner" maxlength="200"></label>
+        <label>时间节点<input name="time" maxlength="500" placeholder="例如 周二上午 9:00"></label>
+        <label>地点<input name="location" maxlength="500"></label>
+        <label>主要协作者<input name="helpers" maxlength="1000"></label>
+      </div>
+      <footer class="dialog-actions">
+        <button id="remove" type="button" class="quiet danger">删除事项</button>
+        <span class="spacer"></span>
+        <button id="cancel" type="button" class="secondary">取消</button>
+        <button type="submit" class="primary">保存事项</button>
+      </footer>
+    </form>
+  </dialog>
+</body>
+</html>
