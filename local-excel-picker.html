@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://res.wx.qq.com; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+  <title>从本机选择 Excel</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="https://res.wx.qq.com/open/js/jweixin-1.3.2.js"></script>
+  <script defer src="./dhs-tools-miniprogram/miniprogram/utils/weekly-core.js"></script>
+  <script defer src="./local-excel-picker.js"></script>
+</head>
+<body>
+  <div class="site-bar">
+    <div class="frame site-bar-inner">
+      <span class="site-name"><span class="sheet-mark" aria-hidden="true"></span>校务工具</span>
+      <span class="local-note">Excel 文件在本机处理</span>
+    </div>
+  </div>
+  <main class="frame">
+    <header class="intro"><h1>从本机选择 Excel</h1></header>
+    <section class="import-panel" aria-label="导入工作计划">
+      <div class="drop-zone">
+        <input type="file" id="local-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+        <button type="button" class="primary" id="local-choose" disabled>打开本机文件</button>
+        <span class="hint">读取 Sheet1 工作表 · 文件不超过 25 MB</span>
+      </div>
+      <p id="local-status" class="file-status" role="status" hidden></p>
+      <p id="web-fallback" class="file-status" hidden><a href="./index.html">打开周计划整理网页版</a></p>
+    </section>
+  </main>
+</body>
+</html>

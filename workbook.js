@@ -1,6 +1,22 @@
-(() => {
+(function (createWorkbook) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = createWorkbook;
+    return;
+  }
+  const parser = new DOMParser();
+  window.WeeklyWorkbook = createWorkbook({
+    archive: window.ZipArchive,
+    parseXml: source => parser.parseFromString(source, 'application/xml'),
+    resolvePart(base, target) {
+      const url = new URL(target, `https://workbook.invalid/${base}`);
+      if (url.origin !== 'https://workbook.invalid') throw new Error('Excel 工作表链接异常。');
+      return decodeURIComponent(url.pathname.slice(1));
+    },
+  });
+})(function createWorkbook(platform) {
   'use strict';
 
+  const { archive, parseXml, resolvePart } = platform;
   const main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
   const office = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
   const packageRels = 'http://schemas.openxmlformats.org/package/2006/relationships';
@@ -9,9 +25,7 @@
   const headers = ['日期', '版块', '事项', '负责人', '时间节点', '地点', '主要协作者'];
   const inputHeaders = [ ['板块', '版块'], ['事项'], ['负责人'], ['完成节点', '时间节点'], ['地点'], ['主要协助者', '主要协作者'] ];
   const fields = ['category', 'task', 'owner', 'time', 'location', 'helpers'];
-  const parser = new DOMParser();
-
-  const children = (node, name) => Array.from(node?.children ?? []).filter(child => child.localName === name);
+  const children = (node, name) => Array.from(node?.childNodes ?? []).filter(child => child.nodeType === 1 && child.localName === name);
   const child = (node, name) => children(node, name)[0];
   const all = (node, name) => Array.from(node?.getElementsByTagNameNS('*', name) ?? []);
 
@@ -19,15 +33,13 @@
     const source = await read(path);
     if (source === null && optional) return null;
     if (source === null) throw new Error('Excel 文件缺少必要的工作簿内容。');
-    const document = parser.parseFromString(source, 'application/xml');
-    if (document.doctype || all(document, 'parsererror').length) throw new Error('Excel 文件中的工作表内容无法读取。');
-    return document.documentElement;
-  }
-
-  function resolvePart(base, target) {
-    const url = new URL(target, `https://workbook.invalid/${base}`);
-    if (url.origin !== 'https://workbook.invalid') throw new Error('Excel 工作表链接异常。');
-    return decodeURIComponent(url.pathname.slice(1));
+    try {
+      const document = parseXml(source);
+      if (!document.documentElement || document.doctype || all(document, 'parsererror').length) throw new Error();
+      return document.documentElement;
+    } catch {
+      throw new Error('Excel 文件中的工作表内容无法读取。');
+    }
   }
 
   const relationPath = path => path.replace(/(^|\/)([^/]+)$/, '$1_rels/$2.rels');
@@ -52,7 +64,7 @@
   }
 
   async function readRows(buffer) {
-    const read = ZipArchive.open(buffer);
+    const read = archive.open(buffer);
     const rootRelations = await xml(read, '_rels/.rels');
     const workbookLink = findPart(rootRelations, 'officeDocument');
     if (!workbookLink) throw new Error('找不到 Excel 工作簿。');
@@ -209,8 +221,8 @@
       'xl/worksheets/sheet1.xml': sheet,
       'xl/styles.xml': stylesXml(),
     };
-    return ZipArchive.write(Object.fromEntries(Object.entries(parts).map(([path, body]) => [path, declaration + body])));
+    return archive.write(Object.fromEntries(Object.entries(parts).map(([path, body]) => [path, declaration + body])));
   }
 
-  window.WeeklyWorkbook = { readRows, writeRows, headers, fields };
-})();
+  return { readRows, writeRows, headers, fields };
+});

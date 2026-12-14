@@ -93,5 +93,7 @@
     return { group: null, problems };
   }
 
-  window.WeeklySchedule = { groups, suggest, inferWeek, monday, iso, parseIso, dayMs };
+  const schedule = { groups, suggest, inferWeek, monday, iso, parseIso, dayMs };
+  if (typeof module === 'object' && module.exports) module.exports = schedule;
+  else window.WeeklySchedule = schedule;
 })();

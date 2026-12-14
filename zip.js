@@ -1,8 +1,37 @@
-(() => {
-  'use strict';
-
+(function (createZipArchive) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = createZipArchive;
+    return;
+  }
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
+  window.ZipArchive = createZipArchive({
+    encode: value => encoder.encode(value),
+    decode: bytes => decoder.decode(bytes),
+    async inflate(data, size) {
+      if (typeof DecompressionStream !== 'function') throw new Error('请使用最新版 Edge 或 Chrome 打开此工具。');
+      const reader = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+      const output = new Uint8Array(size);
+      let cursor = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (cursor + value.length > size) {
+          await reader.cancel();
+          throw new Error('Excel 文件的解压大小不匹配。');
+        }
+        output.set(value, cursor);
+        cursor += value.length;
+      }
+      if (cursor !== size) throw new Error('Excel 文件的解压大小不匹配。');
+      return output;
+    },
+    join: parts => new Blob(parts, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
+  });
+})(function createZipArchive(platform) {
+  'use strict';
+
+  const { encode, decode, inflate, join } = platform;
   const maxPartSize = 24 * 1024 * 1024;
   const crcTable = Uint32Array.from({ length: 256 }, (_, index) => {
     let crc = index;
@@ -34,7 +63,7 @@
     for (let entry = 0; entry < u16(end + 10); entry++) {
       if (offset + 46 > end || u32(offset) !== 0x02014B50) throw new Error('Excel 文件结构不完整。');
       const nameSize = u16(offset + 28);
-      const name = decoder.decode(bytes.subarray(offset + 46, offset + 46 + nameSize));
+      const name = decode(bytes.subarray(offset + 46, offset + 46 + nameSize));
       entries.set(name, {
         flags: u16(offset + 8), method: u16(offset + 10), crc: u32(offset + 16),
         packed: u32(offset + 20), size: u32(offset + 24), local: u32(offset + 42),
@@ -52,25 +81,9 @@
       const start = local + 30 + u16(local + 26) + u16(local + 28);
       if (start + packed > bytes.length || ![0, 8].includes(method)) throw new Error('Excel 文件的压缩格式无法读取。');
       let data = bytes.subarray(start, start + packed);
-      if (method === 8) {
-        if (typeof DecompressionStream !== 'function') throw new Error('请使用最新版 Edge 或 Chrome 打开此工具。');
-        const reader = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
-        data = new Uint8Array(size);
-        let cursor = 0;
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          if (cursor + value.length > size) {
-            await reader.cancel();
-            throw new Error('Excel 文件的解压大小不匹配。');
-          }
-          data.set(value, cursor);
-          cursor += value.length;
-        }
-        if (cursor !== size) throw new Error('Excel 文件的解压大小不匹配。');
-      }
+      if (method === 8) data = await inflate(data, size);
       if (data.length !== size || crc32(data) !== crc) throw new Error('Excel 文件校验失败。');
-      return decoder.decode(data);
+      return decode(data);
     };
   }
 
@@ -80,8 +93,8 @@
     let offset = 0;
     let directorySize = 0;
     for (const [name, content] of Object.entries(files)) {
-      const path = encoder.encode(name);
-      const data = encoder.encode(content);
+      const path = encode(name);
+      const data = encode(content);
       const crc = crc32(data);
       const local = new DataView(new ArrayBuffer(30));
       const record = new DataView(new ArrayBuffer(46));
@@ -107,10 +120,8 @@
     end.setUint16(10, directory.length / 2, true);
     end.setUint32(12, directorySize, true);
     end.setUint32(16, offset, true);
-    return new Blob([...parts, ...directory, end.buffer], {
-      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    });
+    return join([...parts, ...directory, end.buffer]);
   }
 
-  window.ZipArchive = { open, write };
-})();
+  return { open, write };
+});
