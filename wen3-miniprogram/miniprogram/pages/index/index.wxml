@@ -1,0 +1,116 @@
+<page-meta page-style="{{editor ? 'overflow: hidden' : ''}}" />
+<view class="masthead">
+  <view class="brand"><view class="sheet-mark"></view>小邓的计划事项簿</view>
+  <text class="local-note">Excel 文件在本机处理</text>
+</view>
+
+<view class="frame">
+  <view class="intro">
+    <view class="title">周计划整理</view>
+    <view class="intro-text">导入学校周计划，按日期整理事项，核对后预览或转发 Excel。</view>
+  </view>
+  <view class="panel">
+    <view class="heading"><text>导入工作计划</text><text class="format">.xlsx</text></view>
+    <view class="import-area">
+      <view class="workbook-icon"></view>
+      <view class="import-actions">
+        <button class="primary compact" bindtap="chooseChatFile" disabled="{{!!busy}}" loading="{{busy === 'chat'}}">从聊天选择 Excel</button>
+        <button class="secondary compact" bindtap="chooseLocalFile" disabled="{{!!busy}}" loading="{{busy === 'local'}}">从本机选择 Excel</button>
+      </view>
+      <text class="hint">读取 Sheet1 工作表 · 文件不超过 25 MB</text>
+    </view>
+    <view wx:if="{{fileStatus}}" class="status {{fileError ? 'error' : ''}}" aria-role="status">{{fileStatus}}</view>
+  </view>
+  <view class="panel rules" wx:if="{{!loaded}}">
+    <view class="heading">整理规则</view>
+    <view class="rule"><text>按日期归组</text><view class="hint">识别日期和星期，多日期事项按首个日期建议分组。</view></view>
+    <view class="rule"><text>单列全周和会议</text><view class="hint">预览中可调整分组、顺序和事项内容。</view></view>
+    <view class="rule"><text>补录学期重点</text><view class="hint">可新增事项，或将已有事项复制到学期重点。</view></view>
+  </view>
+
+  <view wx:if="{{loaded}}" class="panel">
+    <view class="heading">整理预览</view>
+    <view class="hint summary">已导入 {{loadedCount}} 项 · 当前共 {{entryCount}} 项</view>
+    <view class="week">
+      <picker mode="date" value="{{weekDate}}" start="1900-01-01" end="9999-12-31" bindchange="changeWeek" disabled="{{!!busy}}">
+        <view class="week-picker"><text>本周起始日期</text><text class="date-value">{{weekDate}} ›</text></view>
+      </picker>
+      <view class="hint">本周范围 {{weekDate}} 至 {{weekEnd}}</view>
+    </view>
+    <view class="toolbar">
+      <button class="secondary compact" bindtap="openEditor" data-mode="add" disabled="{{!!busy}}">新增事项</button>
+      <button class="secondary compact" bindtap="exportResult" data-mode="preview" loading="{{busy === 'preview'}}" disabled="{{!exportReady || !!busy}}">预览 Excel</button>
+      <button class="primary compact" bindtap="exportResult" data-mode="share" loading="{{busy === 'share'}}" disabled="{{!exportReady || !!busy}}">分享 Excel 到聊天</button>
+      <button class="secondary compact" bindtap="shareExcelImage" loading="{{busy === 'image'}}" disabled="{{!exportReady || !!busy}}">分享 Excel 截图</button>
+    </view>
+    <view wx:if="{{exportStatus}}" class="status" aria-role="status">{{exportStatus}}</view>
+    <view wx:if="{{reviewNote}}" class="notice">{{reviewNote}}</view>
+    <view wx:if="{{warningPages}}" class="notice">
+      <view wx:for="{{warnings}}" wx:key="*this">{{item}}</view>
+      <view wx:if="{{warningPages > 1}}" class="pager">
+        <button class="quiet compact" bindtap="changeWarningPage" data-step="{{-1}}" disabled="{{warningPage === 0}}">上一页</button>
+        <text>{{warningPage + 1}} / {{warningPages}}</text>
+        <button class="quiet compact" bindtap="changeWarningPage" data-step="{{1}}" disabled="{{warningPage + 1 === warningPages}}">下一页</button>
+      </view>
+    </view>
+    <view wx:if="{{!entryCount}}" class="hint empty">当前没有事项，可点击「新增事项」。</view>
+    <view wx:for="{{previewGroups}}" wx:for-item="group" wx:key="id" class="week-group">
+      <view class="group-heading {{group.id === 'pending' ? 'pending' : ''}}">
+        <text class="group-label">{{group.label}}</text>
+        <text wx:if="{{group.date}}" class="group-date">{{group.date}}</text>
+        <text class="group-count">{{group.count}} 项</text>
+      </view>
+      <view class="group-entries">
+        <view wx:for="{{group.rows}}" wx:key="id" class="entry">
+          <view wx:if="{{item.category}}" class="entry-category">{{item.category}}</view>
+          <view class="entry-task">{{item.task}}</view>
+          <view wx:if="{{item.issueText}}" class="issue">{{item.issueText}}</view>
+          <view wx:if="{{item.time}}" class="detail"><text>时间节点</text><text>{{item.time}}</text></view>
+          <view wx:if="{{item.owner}}" class="detail"><text>负责人</text><text>{{item.owner}}</text></view>
+          <view wx:if="{{item.location}}" class="detail"><text>地点</text><text>{{item.location}}</text></view>
+          <view wx:if="{{item.helpers}}" class="detail"><text>主要协作者</text><text>{{item.helpers}}</text></view>
+          <view class="entry-actions">
+            <button class="quiet compact" bindtap="openEditor" data-mode="edit" data-id="{{item.id}}" disabled="{{!!busy}}">编辑</button>
+            <button wx:if="{{item.canMoveUp}}" class="quiet compact" bindtap="moveEntry" data-step="{{-1}}" data-id="{{item.id}}" data-group-id="{{group.id}}" disabled="{{!!busy}}">上移</button>
+            <button wx:if="{{item.canMoveDown}}" class="quiet compact" bindtap="moveEntry" data-step="{{1}}" data-id="{{item.id}}" data-group-id="{{group.id}}" disabled="{{!!busy}}">下移</button>
+            <button wx:if="{{group.id !== 'focus'}}" class="quiet compact" bindtap="openEditor" data-mode="copy" data-id="{{item.id}}" disabled="{{!!busy}}">复制到重点</button>
+          </view>
+        </view>
+      </view>
+    </view>
+  </view>
+</view>
+
+<canvas wx:if="{{busy === 'image'}}" type="2d" id="excel-share-canvas" class="excel-share-canvas" />
+
+<view wx:if="{{editor}}" class="overlay">
+  <view class="editor">
+    <form bindsubmit="saveEntry">
+      <view class="editor-header">
+        <text class="heading">{{editor.title}}</text>
+        <button class="quiet compact close" bindtap="closeEditor" aria-label="关闭">×</button>
+      </view>
+      <scroll-view class="editor-fields" scroll-y>
+        <view wx:if="{{editor.note}}" class="hint editor-note">{{editor.note}}</view>
+        <view class="field">
+          <view class="field-label">分组</view>
+          <picker range="{{groupOptions}}" range-key="label" value="{{editor.groupIndex}}" bindchange="selectEditorGroup">
+            <view class="input group-picker">{{groupOptions[editor.groupIndex].label}} <text>›</text></view>
+          </picker>
+        </view>
+        <view wx:for="{{editor.inputs}}" wx:key="name" class="field">
+          <view class="field-label">{{item.label}}</view>
+          <textarea wx:if="{{item.name === 'task'}}" class="input task-input" name="{{item.name}}"
+            value="{{item.value}}" maxlength="{{item.limit}}" aria-label="{{item.label}}（必填）" />
+          <input wx:else class="input" name="{{item.name}}" value="{{item.value}}" maxlength="{{item.limit}}"
+            placeholder="{{item.name === 'time' ? '例如 周二上午 9:00' : ''}}" aria-label="{{item.label}}" />
+        </view>
+      </scroll-view>
+      <view class="editor-actions">
+        <button wx:if="{{editor.mode === 'edit'}}" class="quiet compact danger" bindtap="removeEntry">删除</button>
+        <button class="secondary compact" bindtap="closeEditor">取消</button>
+        <button class="primary compact" form-type="submit">保存事项</button>
+      </view>
+    </form>
+  </view>
+</view>

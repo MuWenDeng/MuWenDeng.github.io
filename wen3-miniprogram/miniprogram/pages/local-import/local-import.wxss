@@ -1,0 +1,9 @@
+.import-error {
+  margin: 24rpx;
+  padding: 24rpx;
+  border: 1px solid #ccdce3;
+  border-radius: 16rpx;
+  background: #fff;
+}
+.import-error-title { margin-bottom: 10rpx; font-size: 32rpx; font-weight: 700; }
+.import-error button { margin-top: 18rpx; }

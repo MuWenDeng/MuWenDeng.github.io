@@ -1,0 +1,6 @@
+<web-view wx:if="{{!unavailable}}" src="{{pickerUrl}}" bindmessage="receiveWorkbook" binderror="loadFailed" />
+<view wx:else class="import-error">
+  <view class="import-error-title">暂时无法从本机选择文件</view>
+  <view>可以先把 Excel 发送到文件传输助手，再回到周计划，从聊天中选取文件。</view>
+  <button class="primary compact" bindtap="goBack">返回周计划</button>
+</view>

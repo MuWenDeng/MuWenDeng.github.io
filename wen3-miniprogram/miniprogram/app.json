@@ -1,0 +1,10 @@
+{
+  "pages": ["pages/index/index", "pages/local-import/local-import"],
+  "window": {
+    "navigationBarBackgroundColor": "#103541",
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#f1f7fa"
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json"
+}
