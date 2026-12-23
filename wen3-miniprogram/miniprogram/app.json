@@ -6,5 +6,6 @@
     "backgroundColor": "#f1f7fa"
   },
   "style": "v2",
+  "lazyCodeLoading": "requiredComponents",
   "sitemapLocation": "sitemap.json"
 }

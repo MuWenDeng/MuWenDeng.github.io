@@ -1,7 +1,7 @@
 const { workbook } = require('./weekly-core');
 const { fields, headers } = workbook;
 
-const columnWidths = [116, 124, 287, 106, 186, 125, 168];
+const columnWidths = [136, 154, 440, 130, 270, 176, 250];
 const margin = 24;
 const tableWidth = columnWidths.reduce((total, width) => total + width, 0);
 const width = tableWidth + margin * 2;
