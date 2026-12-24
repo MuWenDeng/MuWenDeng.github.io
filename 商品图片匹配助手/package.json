@@ -1,0 +1,18 @@
+{
+  "name": "sku-image-matcher",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs"
+  },
+  "dependencies": {
+    "exceljs": "4.4.0",
+    "jszip": "3.10.1",
+    "ssf": "0.11.2",
+    "vue": "3.5.38"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.1"
+  }
+}

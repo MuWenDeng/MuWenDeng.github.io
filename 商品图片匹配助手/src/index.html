@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>商品图片匹配助手</title>
+  <link rel="icon" type="image/png" href="<!-- FAVICON -->">
+  <!-- STYLES -->
+</head>
+<body>
+  <div id="app" v-cloak>
+    <header class="top">
+      <div class="top-inner">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">
+            <span class="logo-sheet"><i></i><i></i><i></i></span>
+            <span class="logo-photo"><i></i></span>
+            <span class="logo-check">✓</span>
+          </span>
+          <div>
+            <h1>商品图片匹配助手</h1>
+            <p>按货号匹配图片，生成带图的 Excel 商品表</p>
+          </div>
+        </div>
+        <div class="local"><span></span>本机处理 · 文件无需上传</div>
+      </div>
+    </header>
+    <main class="layout">
+      <section class="panel files" aria-labelledby="files-title">
+        <div class="heading">
+          <h2 id="files-title">导入文件</h2>
+          <button class="text-button" type="button" @click="loadSample" :disabled="!!busy">试用样例</button>
+        </div>
+        <div class="sources">
+          <label class="source">
+            <span class="file-icon" aria-hidden="true">XLSX</span>
+            <span class="source-copy">
+              <strong>{{ workbookName || '选择 Excel 文件' }}</strong>
+              <small>商品清单、报价单或库存表（.xlsx）</small>
+            </span>
+            <input aria-label="选择 Excel 文件" type="file" accept=".xlsx" @change="openWorkbook" :disabled="!!busy">
+          </label>
+          <label class="source">
+            <span class="file-icon images-icon" aria-hidden="true">IMG</span>
+            <span class="source-copy">
+              <strong>{{ folderName || '选择图片文件夹' }}</strong>
+              <small v-if="folderReady">{{ imageFiles.length }} 张 JPG / PNG<span v-if="ignored">，已跳过 {{ ignored }} 个其他文件</span></small>
+              <small v-else>含子文件夹，支持 JPG、JPEG、PNG</small>
+            </span>
+            <input aria-label="选择图片文件夹" type="file" webkitdirectory multiple @change="openImages" :disabled="!!busy">
+          </label>
+        </div>
+      </section>
+
+      <section class="panel settings" aria-labelledby="settings-title">
+        <div class="heading">
+          <div class="settings-heading">
+            <h2 id="settings-title">匹配设置</h2>
+            <span class="help">
+              <button type="button" aria-label="设置保存说明" aria-describedby="settings-help">?</button>
+              <span class="help-text" id="settings-help" role="tooltip">设置自动保存在当前浏览器。刷新后请重新选择 Excel 和图片文件夹。</span>
+            </span>
+          </div>
+          <button class="text-button" type="button" :disabled="!!busy" @click="resetSettings">恢复默认配置</button>
+        </div>
+        <fieldset>
+          <div class="settings-section">
+            <div class="section-title">
+              <h3>匹配商品</h3>
+              <span>选择表格和货号列</span>
+            </div>
+            <div class="settings-grid settings-primary">
+            <label>工作表
+              <select v-model.number="sheetId" :disabled="!workbook || !!busy" @change="changeSheet">
+                <option v-for="item in workbook?.worksheets" :key="item.id" :value="item.id">{{ item.name }}</option>
+              </select>
+            </label>
+            <label>货号列
+              <select v-model.number="skuColumn" :disabled="!workbook || !!busy" @change="saveLayout">
+                <option v-if="!columns.length" :value="0">选择货号列</option>
+                <option v-for="col in columns" :key="col.index" :value="col.index" :disabled="extraColumnLabels.some(item => item.index === col.index)">
+                  {{ col.letter }}{{ col.title ? ' · ' + col.title : '' }}
+                </option>
+              </select>
+            </label>
+            <label>导出图片数量
+              <select v-model="multiImage" :disabled="!workbook || !!busy">
+                <option :value="false">每个商品一张图</option>
+                <option :value="true">多图导出</option>
+              </select>
+            </label>
+            </div>
+          </div>
+          <div class="settings-section">
+            <div class="section-title">
+              <h3>{{ multiImage ? '图片列' : '文件名规则' }}</h3>
+              <span>{{ multiImage ? '设置每列名称和文件名后缀' : '按文件名查找图片' }}</span>
+            </div>
+          <div v-if="!multiImage" class="filename-settings">
+            <div class="settings-field">
+              <div class="field-heading">
+                <label for="match-mode">文件名匹配</label>
+                <span class="help">
+                  <button type="button" aria-label="文件名匹配说明" aria-describedby="filename-help">?</button>
+                  <span class="help-text" id="filename-help" role="tooltip">
+                    <template v-if="matchMode === 'exact'">文件名去掉扩展名后与货号匹配，忽略大小写及首尾空格。例如 00123.jpg 匹配 00123。</template>
+                    <template v-else>后缀用逗号分隔，保留分隔符，如 _主图。完整文件名与某个货号相同时，图片归给该货号。</template>
+                  </span>
+                </span>
+              </div>
+              <select id="match-mode" v-model="matchMode" :disabled="!workbook || !!busy">
+                <option value="exact">精确匹配</option>
+                <option value="flexible">灵活匹配</option>
+              </select>
+            </div>
+            <label v-if="matchMode === 'flexible'">忽略指定后缀
+              <input v-model.trim="filenameSuffixes" type="text" placeholder="_主图, _正面" :disabled="!workbook || !!busy">
+            </label>
+            <label v-if="matchMode === 'flexible'" class="sequence-option">
+              <input v-model="stripSequence" type="checkbox" :disabled="!workbook || !!busy">忽略末尾序号（如 -01、_2）
+            </label>
+          </div>
+          <div v-else class="picture-roles">
+            <div v-for="(role, index) in configuredRoles" :key="role.key" class="picture-role">
+              <label>图片列名称
+                <input v-model.trim="role.label" type="text" :aria-label="'图片列' + (index + 1) + '名称'" :disabled="!!busy" maxlength="100">
+              </label>
+              <label>文件名后缀
+                <input v-model.trim="role.suffix" type="text" :aria-label="'图片列' + (index + 1) + '后缀'" placeholder="例如 _主图" :disabled="!!busy" maxlength="100">
+              </label>
+              <button type="button" class="text-button" :aria-label="'移除图片列' + (index + 1)"
+                :disabled="!!busy || configuredRoles.length === 1" @click="removePictureRole(role.key)">移除</button>
+            </div>
+            <button type="button" class="secondary add-picture-role" :disabled="!!busy" @click="addPictureRole">添加图片列</button>
+          </div>
+          </div>
+          <details class="advanced-settings">
+            <summary>
+              <span>更多设置</span>
+              <span class="advanced-summary">{{ extraColumnLabels.length ? '匹配列 ' + (1 + extraColumnLabels.length) + ' 列' : '单列匹配' }} · {{ size ? size + ' px' : '原尺寸' }} · {{ imageMode === 'cell' ? '嵌入单元格' : '浮动图片' }}</span>
+            </summary>
+            <div class="advanced-content">
+              <div class="settings-grid">
+            <label>表头行号
+              <input v-model.number="header" type="number" min="1" max="1048576" step="1" :disabled="!workbook || !!busy" :aria-invalid="!!workbook && !headerValid" @change="saveLayout">
+            </label>
+            <label>图片插入位置
+              <input v-if="multiImage" type="text" :value="'末尾新增 ' + previewRoles.length + ' 列'" disabled>
+              <select v-else v-model.number="targetColumn" :disabled="!workbook || !!busy" @change="saveLayout">
+                <option :value="0">末尾新增图片列</option>
+                <option v-for="col in columns" :key="col.index" :value="col.index" :disabled="matchingColumns.includes(col.index)">
+                  {{ col.letter }}{{ col.title ? ' · ' + col.title : '' }}
+                </option>
+              </select>
+            </label>
+            <div class="settings-field">
+              <div class="field-heading">
+                <span id="image-size-label">图片尺寸</span>
+              </div>
+              <details ref="sizeMenu" class="size-menu" @keydown="sizeMenuKeydown" @focusout="sizeMenuFocusOut">
+                <summary aria-labelledby="image-size-label image-size-value" :aria-disabled="!workbook || !!busy"
+                  @click="(!workbook || !!busy) && $event.preventDefault()">
+                  <span id="image-size-value">{{ size ? size + ' × ' + size + ' px' : '原尺寸' }}</span>
+                </summary>
+                <div class="size-options" aria-label="图片尺寸选项">
+                  <button v-for="item in sizeOptions" :key="item" type="button" data-size-option
+                    :aria-pressed="size === item" @click="selectSize(item)">{{ item }} × {{ item }} px</button>
+                  <div class="size-original">
+                    <button type="button" data-size-option :aria-pressed="size === 0" @click="selectSize(0)">原尺寸</button>
+                    <span class="help">
+                      <button type="button" aria-label="原尺寸说明" aria-describedby="size-help">?</button>
+                      <span class="help-text" id="size-help" role="tooltip">保留原始图片文件。超出 Excel 行列尺寸上限时，按比例缩小显示。</span>
+                    </span>
+                  </div>
+                </div>
+              </details>
+            </div>
+            <div class="settings-field">
+              <div class="field-heading">
+                <label for="image-mode">图片放置方式</label>
+                <span class="help">
+                  <button type="button" aria-label="图片放置方式说明" aria-describedby="image-mode-help">?</button>
+                  <span class="help-text" id="image-mode-help" role="tooltip">嵌入单元格图片需要支持该功能的较新版本 Excel，其他表格软件可能显示为错误值。</span>
+                </span>
+              </div>
+              <select id="image-mode" v-model="imageMode" :disabled="!workbook || !!busy">
+                <option value="floating">浮动图片</option>
+                <option value="cell">嵌入单元格</option>
+              </select>
+            </div>
+              </div>
+          <div class="matching-column-settings">
+            <label>追加匹配列
+              <select :disabled="!workbook || !!busy || !additionalColumns.length" @change="addMatchingColumn">
+                <option value="">选择颜色、规格等列</option>
+                <option v-for="col in additionalColumns" :key="col.index" :value="col.index">{{ col.letter }}{{ col.title ? ' · ' + col.title : '' }}</option>
+              </select>
+            </label>
+            <label v-if="extraColumnLabels.length">文件名分隔符
+              <select v-model="separator" :disabled="!!busy" @change="saveLayout">
+                <option value="_">下划线 _</option>
+                <option value="-">连字符 -</option>
+                <option value=" ">空格</option>
+                <option value="">直接拼接</option>
+              </select>
+            </label>
+            <ol v-if="extraColumnLabels.length" class="matching-column-list" aria-label="追加匹配顺序">
+              <li v-for="col in extraColumnLabels" :key="col.index">
+                <button class="secondary" type="button" :disabled="!!busy" :aria-label="'移除匹配列 ' + (col.title || col.letter)"
+                  @click="removeMatchingColumn(col.index)">{{ col.title || col.letter }} ×</button>
+              </li>
+            </ol>
+          </div>
+          <p v-if="extraColumnLabels.length" class="hint">列值按「货号 → {{ extraColumnLabels.map(col => col.title || col.letter).join(' → ') }}」拼成文件名。</p>
+            </div>
+          </details>
+        </fieldset>
+        <p v-if="multiImage" class="hint">例如 A001_侧面.jpg。没有后缀的同名图片可在第一列缺少指定图片时使用。后缀为空时可手动补图。</p>
+        <p v-if="duplicateSuffix" class="hint invalid" role="alert">各图片列的非空后缀需要不同。</p>
+        <p v-if="invalidRoleName" class="hint invalid" role="alert">图片列名称不能为空或重复。</p>
+        <p v-if="settingsError" class="hint invalid" role="alert">浏览器无法保存设置，刷新后需要重新设置。</p>
+        <p v-if="resetNotice" class="hint" role="status">{{ resetNotice }}</p>
+        <p v-if="layoutNotice" class="hint invalid" role="status">{{ layoutNotice }}</p>
+        <p v-if="workbook && !headerValid" class="hint invalid">请填写工作表内的有效表头行号。</p>
+        <p v-else-if="!multiImage && targetColumn && matchingColumns.includes(targetColumn)" class="hint invalid">图片插入列与匹配列需要分开。</p>
+      </section>
+
+      <section class="panel results" aria-labelledby="results-title">
+        <div class="heading"><h2 id="results-title">匹配预览</h2></div>
+        <div class="filters" v-if="rows.length" aria-label="按匹配状态筛选">
+          <button v-for="item in filters" :key="item.key" type="button"
+            :aria-pressed="filter === item.key" @click="filter = item.key">
+            {{ item.key === 'blank' && extraColumnLabels.length ? '匹配列为空' : item.key === 'matched' && multiImage ? '图片齐全' : item.label }} <span>{{ counts[item.key] }}</span>
+          </button>
+        </div>
+        <div class="table-wrap">
+          <table :class="{ 'multi-image-table': multiImage }">
+            <thead><tr><th scope="col">Excel 行</th><th scope="col">货号</th><th scope="col">状态</th><th v-for="role in previewRoles" :key="role.key" scope="col">{{ role.label || '未命名' }}</th></tr></thead>
+            <tbody v-if="visibleRows.length">
+              <tr v-for="row in visibleRows" :key="row.number">
+                <td class="line-number">{{ row.number }}</td>
+                <td class="sku">{{ extraColumnLabels.length ? row.matchValues.map(value => value || '—').join(' + ') : row.sku || '—' }}</td>
+                <td><span class="status" :class="rowStatus(row)" :title="row.matchIssue">{{ statusLabel(row) }}</span></td>
+                <td v-for="role in previewRoles" :key="role.key">
+                  <template v-for="slot in [role.key ? row.slots[role.key] : row]">
+                  <div v-if="slot.manualImage || slot.candidates.length || row.sku" class="preview">
+                    <img v-if="selectedImage(slot)" :src="thumbnail(selectedImage(slot))"
+                      alt="" loading="lazy">
+                    <button v-if="slot.manualImage || !slot.candidates.length" class="secondary candidate-trigger" type="button"
+                      :disabled="!!busy || !imageFiles.length" @click="openCandidates(row, true, role)">
+                      {{ slot.manualImage ? '更换补图' : '手动补图' }}
+                    </button>
+                    <button v-else-if="slot.candidates.length > 1" class="secondary candidate-trigger" type="button"
+                      :aria-label="'第 ' + row.number + ' 行候选' + (role.key ? role.label : '图片')" :disabled="!!busy" @click="openCandidates(row, false, role)">
+                      {{ slot.choice ? '更换图片' : '选择图片' }}（{{ slot.candidates.length }}）
+                    </button>
+                    <span v-else class="file-name" :title="slot.candidates[0].path">{{ slot.candidates[0].name }}</span>
+                  </div>
+                  <span v-else class="muted">—</span>
+                  </template>
+                </td>
+              </tr>
+            </tbody>
+            <tbody v-else>
+              <tr><td :colspan="3 + previewRoles.length" class="empty">
+                {{ rows.length ? '当前状态没有记录。' : workbook && folderReady ? '没有可预览的数据，请检查表头行和货号列。' : '选择商品表和图片文件夹后，将在这里显示匹配结果。' }}
+              </td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div v-if="pageCount > 1" class="pagination">
+          <span>{{ (page - 1) * pageSize + 1 }}–{{ Math.min(page * pageSize, filteredRows.length) }} / {{ filteredRows.length }} 行</span>
+          <button type="button" :disabled="page === 1" @click="page--">上一页</button>
+          <button type="button" :disabled="page === pageCount" @click="page++">下一页</button>
+        </div>
+        <div class="export">
+          <div class="export-copy">
+            <p v-if="error" class="invalid" role="alert">{{ error }}</p>
+            <p v-else-if="busy || message" role="status">{{ busy || message }}</p>
+            <p v-else>导出为新的 Excel 文件，并附图片匹配明细。</p>
+          </div>
+          <button type="button" class="primary" :disabled="!canExport || !!busy" @click="download">导出 Excel</button>
+        </div>
+      </section>
+    </main>
+    <dialog ref="candidateDialog" class="candidate-dialog" :class="{ 'candidate-dialog-wide': fillingMissing }" aria-labelledby="candidate-title"
+      @close="clearCandidateDialog" @cancel="enlargedImage && ($event.preventDefault(), backToCandidates())">
+      <div v-if="candidateRow" class="candidate-content">
+        <header class="candidate-heading">
+          <div>
+            <h2 id="candidate-title">{{ fillingMissing ? '手动补图' : '选择商品图片' }}{{ candidateRole ? ' · ' + candidateRole.label : '' }}</h2>
+            <p class="muted">{{ candidateRow.matchValues.map(value => value || '—').join(' + ') }} · Excel 第 {{ candidateRow.number }} 行</p>
+          </div>
+          <button class="secondary" type="button" autofocus @click="candidateDialog.close()">关闭</button>
+        </header>
+        <div v-show="!enlargedImage" ref="candidateLibrary" class="candidate-library">
+          <div v-if="fillingMissing" class="candidate-search">
+            <input v-model="imageSearch" type="search" aria-label="搜索图片文件名或路径" placeholder="搜索图片文件名或路径">
+          </div>
+          <p v-if="!galleryImages.length" class="empty" role="status">没有符合搜索条件的图片。</p>
+          <div v-else class="candidate-grid">
+            <article v-for="image in galleryImages" :key="image.id" class="candidate-card"
+              :class="{ 'candidate-selected': draftChoice === image.id }">
+              <button class="candidate-thumb" type="button" :aria-label="'放大 ' + image.path"
+                :disabled="previewFailures.has(image.id)" @click="enlargeCandidate(image, $event)">
+                <span v-if="previewFailures.has(image.id)" class="muted">图片无法预览</span>
+                <img v-else :src="thumbnail(image)" alt="" loading="lazy" @error="previewFailures.add(image.id)">
+                <span v-if="!previewFailures.has(image.id)" class="enlarge-label" aria-hidden="true">放大</span>
+              </button>
+              <label class="candidate-option">
+                <input v-model="draftChoice" type="radio" name="candidate-image" :value="image.id"
+                  :disabled="previewFailures.has(image.id)">
+                <span>{{ image.path }}</span>
+              </label>
+            </article>
+          </div>
+          <div v-if="fillingMissing && imagePageCount > 1" class="pagination">
+            <span>{{ imagePage }} / {{ imagePageCount }} 页</span>
+            <button type="button" :disabled="imagePage === 1" @click="imagePage--">上一页</button>
+            <button type="button" :disabled="imagePage === imagePageCount" @click="imagePage++">下一页</button>
+          </div>
+        </div>
+        <div v-if="enlargedImage" class="candidate-enlarged">
+          <button ref="previewBack" class="secondary" type="button" @click="backToCandidates">返回图片列表</button>
+          <img :src="thumbnail(enlargedImage)" :alt="enlargedImage.path">
+          <p class="muted">{{ enlargedImage.path }}</p>
+          <button class="secondary" type="button" @click="draftChoice = enlargedImage.id; backToCandidates()">
+            {{ draftChoice === enlargedImage.id ? '返回已选图片' : '选中这张图' }}
+          </button>
+        </div>
+        <footer class="candidate-footer">
+          <div v-if="fillingMissing && (draftImage || otherMissingRows.length)" class="candidate-selection-summary">
+            <p v-if="draftImage" class="muted">已选 {{ draftImage.path }}</p>
+            <label v-if="otherMissingRows.length">
+              <input v-model="applySameSku" type="checkbox">
+              同时补到其他 {{ otherMissingRows.length }} 行缺图的{{ extraColumnLabels.length ? '相同匹配组合' : '同货号商品' }}
+            </label>
+          </div>
+          <div class="candidate-actions">
+            <button v-if="!fillingMissing || candidateSlot.manualImage" class="text-button" type="button" @click="confirmCandidate('')">
+              {{ fillingMissing ? '移除补图' : candidateRole ? '跳过此位置' : '跳过本行' }}
+            </button>
+            <button v-else class="text-button" type="button" @click="candidateDialog.close()">取消</button>
+            <button class="primary" type="button" :disabled="!draftImage || previewFailures.has(draftChoice)"
+              @click="confirmCandidate(draftChoice)">{{ fillingMissing ? '确认补图' : '确认选择' }}</button>
+          </div>
+        </footer>
+      </div>
+    </dialog>
+  </div>
+  <noscript>打开 JavaScript 后即可在本机使用商品图片匹配助手。</noscript>
+  <!-- APP -->
+</body>
+</html>
